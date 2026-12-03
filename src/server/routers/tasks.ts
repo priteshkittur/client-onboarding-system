@@ -35,7 +35,10 @@ export const tasksRouter = router({
       const [updatedTask] = await db.batch([
         db
           .update(onboardingTasks)
-          .set({ status: nextStatus })
+          .set({
+            status: nextStatus,
+            completedAt: nextStatus === "completed" ? new Date() : null,
+          })
           .where(eq(onboardingTasks.id, input.taskId))
           .returning(),
         ...(existingTask.taskType === "offboarding"

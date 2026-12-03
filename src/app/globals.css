@@ -11,7 +11,7 @@
 }
 
 html {
-  min-width: 360px;
+  min-width: 320px;
   background: #f7f8fa;
 }
 
@@ -24,4 +24,96 @@ body {
 button,
 input {
   font: inherit;
+}
+
+html.dark {
+  color-scheme: dark;
+  background: #111815;
+}
+
+html.dark body,
+html.dark [class~="bg-[#f7f8fa]"] {
+  background-color: #111815;
+}
+
+html.dark [class~="bg-white"],
+html.dark [class~="bg-white/95"] {
+  background-color: #19221e;
+}
+
+html.dark [class~="bg-slate-50"],
+html.dark [class~="bg-[#fbfcfb]"],
+html.dark [class~="bg-[#fafbf9]"] {
+  background-color: #202b25;
+}
+
+html.dark [class~="bg-slate-100"],
+html.dark [class~="bg-[#edf5f0]"] {
+  background-color: #263b30;
+}
+
+html.dark [class~="text-slate-900"],
+html.dark [class~="text-slate-800"] {
+  color: #e7eee9;
+}
+
+html.dark [class~="text-slate-700"],
+html.dark [class~="text-slate-600"] {
+  color: #c1ccc5;
+}
+
+html.dark [class~="text-slate-500"],
+html.dark [class~="text-slate-400"] {
+  color: #9aa99f;
+}
+
+html.dark [class~="text-[#246b52]"] {
+  color: #83c7a2;
+}
+
+html.dark [class~="text-red-700"] {
+  color: #f2a4a4;
+}
+
+html.dark [class~="text-amber-800"] {
+  color: #f3cf83;
+}
+
+html.dark [class~="text-blue-800"] {
+  color: #a4c7f5;
+}
+
+html.dark [class~="border-slate-100"],
+html.dark [class~="border-slate-200"],
+html.dark [class~="border-slate-200/80"] {
+  border-color: #334139;
+}
+
+html.dark [class~="divide-slate-100"] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #334139;
+}
+
+html.dark [class~="bg-emerald-50"] {
+  background-color: #20372a;
+}
+
+html.dark [class~="text-emerald-800"] {
+  color: #9bd2ae;
+}
+
+html.dark [class~="bg-blue-50"] {
+  background-color: #202e40;
+}
+
+html.dark [class~="bg-amber-50"] {
+  background-color: #3a3020;
+}
+
+html.dark [class~="bg-red-50"] {
+  background-color: #3d2424;
+}
+
+html.dark [class~="hover:bg-slate-50"]:hover,
+html.dark [class~="hover:bg-slate-100"]:hover {
+  background-color: #26332c;
 }

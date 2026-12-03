@@ -54,6 +54,7 @@ export const onboardingTasks = pgTable("onboarding_tasks", {
   title: text("title").notNull(),
   status: text("status").notNull().default("pending"),
   dueDate: date("due_date"),
+  completedAt: timestamp("completed_at", { withTimezone: true }),
 });
 
 export const activities = pgTable("activities", {

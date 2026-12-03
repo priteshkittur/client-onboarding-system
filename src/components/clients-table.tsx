@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useAppFeedback } from "@/components/app-feedback";
 import { trpc } from "@/utils/trpc";
 
 const filters = [
@@ -38,6 +39,7 @@ function formatDate(date: Date | string) {
 
 function AddClientDialog({ onClose }: { onClose: () => void }) {
   const utils = trpc.useUtils();
+  const { toast } = useAppFeedback();
   const createClient = trpc.clients.create.useMutation();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -58,8 +60,9 @@ function AddClientDialog({ onClose }: { onClose: () => void }) {
       await utils.clients.list.invalidate();
       form.reset();
       onClose();
+      toast.success("Client created and onboarding checklist added.");
     } catch {
-      // The mutation error is shown in the dialog.
+      toast.error("Unable to create the client. Check the details and try again.");
     }
   }
 
@@ -258,7 +261,10 @@ export function ClientsTable() {
                 Array.from({ length: 4 }, (_, index) => (
                   <tr key={`loading-${index}`}>
                     <td className="px-5 py-5" colSpan={6}>
-                      <div className="h-4 animate-pulse rounded bg-slate-100" />
+                      <div className="space-y-3" role="status" aria-label="Loading clients">
+                        <div className="h-4 animate-pulse rounded bg-slate-100" />
+                        <span className="sr-only">Loading clients…</span>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -324,8 +330,40 @@ export function ClientsTable() {
                 !clientsQuery.error &&
                 clients.length === 0 && (
                   <tr>
-                    <td className="px-5 py-12 text-center text-sm text-slate-500" colSpan={6}>
-                      No clients match your search and status filter.
+                    <td className="px-5 py-12 text-center" colSpan={6}>
+                      {search.trim() || activeFilter ? (
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium text-slate-700">
+                            No clients match these filters.
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Try a different search or clear the selected status.
+                          </p>
+                          <button
+                            className="text-xs font-semibold text-[#246b52] hover:underline"
+                            onClick={() => {
+                              setSearch("");
+                              setActiveFilter(undefined);
+                            }}
+                            type="button"
+                          >
+                            Clear filters
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <p className="text-sm font-semibold text-slate-800">
+                            No clients yet
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Add your first client to start an onboarding checklist.
+                          </p>
+                          <Button onClick={() => setDialogOpen(true)} size="sm">
+                            <Plus size={14} />
+                            Add your first client
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 )}

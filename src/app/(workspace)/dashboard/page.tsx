@@ -1,30 +1,54 @@
 import Link from "next/link";
-import { desc, eq, gte, sql, sum } from "drizzle-orm";
+import { and, count, desc, eq, gte, sql, sum } from "drizzle-orm";
 import {
-  ArrowDownRight,
   ArrowRight,
-  ArrowUpRight,
   BriefcaseBusiness,
-  Check,
   Clock3,
-  Sparkles,
   Users,
+  UserX,
+  Wallet,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { DashboardChart, type DashboardChartPoint } from "@/components/dashboard-chart";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  ClientsByStatusChart,
+  RevenueByMonthChart,
+  type RevenuePoint,
+  type StatusPoint,
+} from "@/components/dashboard-analytics-charts";
 import { getDb } from "@/db";
-import { activities, clients, onboardingTasks } from "@/db/schema";
+import {
+  clients,
+  onboardingTasks,
+  performanceMetrics,
+} from "@/db/schema";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
-const monthFormatter = new Intl.DateTimeFormat("en", { month: "short" });
-const dateFormatter = new Intl.DateTimeFormat("en", {
+const statuses = ["lead", "onboarding", "active", "offboarded"] as const;
+const monthKey = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+const monthLabel = new Intl.DateTimeFormat("en", {
+  month: "short",
+  year: "2-digit",
+});
+const shortDate = new Intl.DateTimeFormat("en", {
   month: "short",
   day: "numeric",
+});
+const currency = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  maximumFractionDigits: 0,
 });
 
 function statusVariant(status: string) {
@@ -34,152 +58,251 @@ function statusVariant(status: string) {
   return "info";
 }
 
-function timeAgo(date: Date) {
-  const hours = Math.max(1, Math.floor((Date.now() - date.getTime()) / 3_600_000));
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return days === 1 ? "Yesterday" : `${days} days ago`;
+function formatStatus(status: string) {
+  return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
 export default async function DashboardPage() {
   const db = getDb();
-  const monthAgo = new Date();
-  monthAgo.setDate(monthAgo.getDate() - 30);
   const chartStart = new Date();
   chartStart.setDate(1);
-  chartStart.setMonth(chartStart.getMonth() - 6);
+  chartStart.setMonth(chartStart.getMonth() - 5);
 
   const [
-    clientRows,
-    statusCounts,
-    recentClientCount,
-    onboardingTaskTotals,
-    firstOnboardingClient,
-    recentActivities,
-    monthlyClientRows,
+    clientCounts,
+    mrrRows,
+    revenueRows,
+    performanceRows,
+    onboardingRows,
+    completedOnboardingTasks,
+    recentClients,
   ] = await Promise.all([
-    db.select().from(clients).orderBy(desc(clients.createdAt)),
     db
-      .select({ status: clients.status, count: sum(sql<number>`1`) })
+      .select({ status: clients.status, total: count() })
       .from(clients)
       .groupBy(clients.status),
     db
-      .select({ count: sum(sql<number>`1`) })
+      .select({ total: sum(clients.monthlyValue) })
       .from(clients)
-      .where(gte(clients.createdAt, monthAgo)),
+      .where(eq(clients.status, "active")),
     db
       .select({
-        total: sum(sql<number>`1`),
+        month: sql<string>`to_char(date_trunc('month', ${performanceMetrics.month}), 'YYYY-MM')`,
+        revenue: sum(performanceMetrics.revenue),
+      })
+      .from(performanceMetrics)
+      .where(gte(performanceMetrics.month, chartStart.toISOString().slice(0, 10)))
+      .groupBy(sql`date_trunc('month', ${performanceMetrics.month})`)
+      .orderBy(sql`date_trunc('month', ${performanceMetrics.month})`),
+    db
+      .select({
+        clientId: clients.id,
+        name: clients.name,
+        company: clients.company,
+        averageSatisfaction: sql<number>`avg(${performanceMetrics.satisfactionScore})`,
+        revenue: sum(performanceMetrics.revenue),
+      })
+      .from(performanceMetrics)
+      .innerJoin(clients, eq(performanceMetrics.clientId, clients.id))
+      .groupBy(clients.id, clients.name, clients.company),
+    db
+      .select({
+        clientId: clients.id,
+        createdAt: clients.createdAt,
+        completedAt: onboardingTasks.completedAt,
+      })
+      .from(clients)
+      .innerJoin(onboardingTasks, eq(onboardingTasks.clientId, clients.id))
+      .where(
+        and(
+          eq(clients.status, "active"),
+          eq(onboardingTasks.taskType, "onboarding"),
+        ),
+      ),
+    db
+      .select({
+        total: count(),
         completed: sum(
           sql<number>`case when ${onboardingTasks.status} = 'completed' then 1 else 0 end`,
         ),
       })
       .from(onboardingTasks)
       .innerJoin(clients, eq(onboardingTasks.clientId, clients.id))
-      .where(eq(clients.status, "onboarding")),
-    db
-      .select()
-      .from(clients)
-      .where(eq(clients.status, "onboarding"))
-      .orderBy(desc(clients.createdAt))
-      .limit(1),
-    db
-      .select({
-        id: activities.id,
-        type: activities.type,
-        note: activities.note,
-        createdAt: activities.createdAt,
-        company: clients.company,
-      })
-      .from(activities)
-      .innerJoin(clients, eq(activities.clientId, clients.id))
-      .orderBy(desc(activities.createdAt))
-      .limit(3),
-    db
-      .select({
-        month: sql<string>`to_char(date_trunc('month', ${clients.createdAt}), 'YYYY-MM')`,
-        count: sum(sql<number>`1`),
-      })
-      .from(clients)
-      .where(gte(clients.createdAt, chartStart))
-      .groupBy(sql`date_trunc('month', ${clients.createdAt})`)
-      .orderBy(sql`date_trunc('month', ${clients.createdAt})`),
+      .where(
+        and(
+          eq(clients.status, "onboarding"),
+          eq(onboardingTasks.taskType, "onboarding"),
+        ),
+      ),
+    db.select().from(clients).orderBy(desc(clients.createdAt)).limit(5),
   ]);
 
   const counts = new Map(
-    statusCounts.map((row) => [row.status, Number(row.count ?? 0)]),
+    clientCounts.map((row) => [row.status, row.total]),
   );
-  const totalClients = clientRows.length;
-  const onboardingCount = counts.get("onboarding") ?? 0;
-  const activeCount = counts.get("active") ?? 0;
-  const completedTasks = Number(onboardingTaskTotals[0]?.completed ?? 0);
-  const totalOnboardingTasks = Number(onboardingTaskTotals[0]?.total ?? 0);
-  const averageCompletion =
-    totalOnboardingTasks === 0
-      ? 0
-      : Math.round((completedTasks / totalOnboardingTasks) * 100);
-  const monthData = new Map(
-    monthlyClientRows.map((row) => [row.month, Number(row.count ?? 0)]),
+  const totalClients = clientCounts.reduce((total, row) => total + row.total, 0);
+  const activeClients = counts.get("active") ?? 0;
+  const onboardingClients = counts.get("onboarding") ?? 0;
+  const offboardedClients = counts.get("offboarded") ?? 0;
+  const churnRate =
+    totalClients === 0 ? 0 : (offboardedClients / totalClients) * 100;
+  const mrr = Number(mrrRows[0]?.total ?? 0);
+
+  const revenues = new Map(
+    revenueRows.map((row) => [row.month, Number(row.revenue ?? 0)]),
   );
-  const chartData: DashboardChartPoint[] = Array.from({ length: 7 }, (_, index) => {
+  const revenueChart: RevenuePoint[] = Array.from({ length: 6 }, (_, index) => {
     const month = new Date(chartStart);
     month.setMonth(chartStart.getMonth() + index);
     return {
-      month: monthFormatter.format(month),
-      clients: monthData.get(
-        `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`,
-      ) ?? 0,
+      month: monthLabel.format(month),
+      revenue: revenues.get(monthKey(month)) ?? 0,
     };
   });
-  const onboardingClient = firstOnboardingClient[0];
-  const onboardingClientTasks = onboardingClient
-    ? await db
-        .select()
-        .from(onboardingTasks)
-        .where(eq(onboardingTasks.clientId, onboardingClient.id))
-    : [];
-  const clientTaskProgress =
-    onboardingClientTasks.length === 0
-      ? 0
-      : Math.round(
-          (onboardingClientTasks.filter((task) => task.status === "completed").length /
-            onboardingClientTasks.length) *
-            100,
-        );
-  const metricCards = [
+
+  const statusChart: StatusPoint[] = statuses.map((status) => ({
+    status,
+    count: counts.get(status) ?? 0,
+  }));
+  const rankedClients = performanceRows
+    .map((row) => ({
+      ...row,
+      averageSatisfaction: Number(row.averageSatisfaction),
+      revenue: Number(row.revenue ?? 0),
+    }))
+    .sort((a, b) => b.averageSatisfaction - a.averageSatisfaction);
+  const topClients = rankedClients.slice(0, 5);
+  const bottomClients = [...rankedClients]
+    .sort((a, b) => a.averageSatisfaction - b.averageSatisfaction)
+    .slice(0, 5);
+
+  const onboardingByClient = new Map<
+    string,
+    { createdAt: Date; completedAt: Date[]; taskCount: number }
+  >();
+  for (const row of onboardingRows) {
+    const current = onboardingByClient.get(row.clientId) ?? {
+      createdAt: row.createdAt,
+      completedAt: [],
+      taskCount: 0,
+    };
+    current.taskCount += 1;
+    if (row.completedAt) current.completedAt.push(row.completedAt);
+    onboardingByClient.set(row.clientId, current);
+  }
+  const completedOnboardingDurations = Array.from(onboardingByClient.values())
+    .filter((entry) => entry.taskCount > 0 && entry.completedAt.length === entry.taskCount)
+    .map((entry) => {
+      const lastCompleted = Math.max(...entry.completedAt.map((date) => date.getTime()));
+      return Math.max(0, (lastCompleted - entry.createdAt.getTime()) / 86_400_000);
+    });
+  const averageOnboardingDays =
+    completedOnboardingDurations.length === 0
+      ? null
+      : completedOnboardingDurations.reduce((total, days) => total + days, 0) /
+        completedOnboardingDurations.length;
+  const completedTasks = Number(completedOnboardingTasks[0]?.completed ?? 0);
+  const totalOnboardingTasks = completedOnboardingTasks[0]?.total ?? 0;
+
+  const kpis = [
     {
       label: "Total clients",
       value: String(totalClients),
-      change: `+${Number(recentClientCount[0]?.count ?? 0)}`,
-      note: "added in the last 30 days",
+      note: `${counts.get("lead") ?? 0} leads`,
       icon: Users,
-      positive: true,
-    },
-    {
-      label: "In onboarding",
-      value: String(onboardingCount),
-      change: `${counts.get("lead") ?? 0}`,
-      note: "leads to follow up",
-      icon: Clock3,
-      positive: onboardingCount > 0,
+      tone: "text-[#397659] bg-[#edf5f0]",
     },
     {
       label: "Active clients",
-      value: String(activeCount),
-      change: `${counts.get("offboarded") ?? 0}`,
-      note: "offboarded",
+      value: String(activeClients),
+      note: "currently active",
       icon: BriefcaseBusiness,
-      positive: true,
+      tone: "text-[#397659] bg-[#edf5f0]",
     },
     {
-      label: "Onboarding completion",
-      value: `${averageCompletion}%`,
-      change: `${completedTasks}/${totalOnboardingTasks}`,
-      note: "tasks completed",
-      icon: Sparkles,
-      positive: averageCompletion >= 50,
+      label: "Onboarding",
+      value: String(onboardingClients),
+      note: "in progress",
+      icon: Clock3,
+      tone: "text-blue-700 bg-blue-50",
+    },
+    {
+      label: "Churn rate",
+      value: `${churnRate.toFixed(1)}%`,
+      note: "all-time offboarded share",
+      icon: UserX,
+      tone: "text-amber-700 bg-amber-50",
+    },
+    {
+      label: "Monthly recurring revenue",
+      value: currency.format(mrr),
+      note: "active clients",
+      icon: Wallet,
+      tone: "text-[#397659] bg-[#edf5f0]",
     },
   ];
+
+  function PerformanceTable({
+    title,
+    description,
+    rows,
+    emptyMessage,
+  }: {
+    title: string;
+    description: string;
+    rows: typeof topClients;
+    emptyMessage: string;
+  }) {
+    return (
+      <Card className="overflow-hidden">
+        <CardHeader>
+          <CardTitle>{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </CardHeader>
+        {rows.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[400px] text-left">
+              <thead>
+                <tr className="border-y border-slate-100 bg-[#fbfcfb] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                  <th className="px-5 py-3">Client</th>
+                  <th className="px-4 py-3 text-right">Satisfaction</th>
+                  <th className="px-5 py-3 text-right">Revenue</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => (
+                  <tr className="hover:bg-slate-50/70" key={row.clientId}>
+                    <td className="px-5 py-3">
+                      <Link
+                        className="flex items-center gap-2.5"
+                        href={`/clients/${row.clientId}`}
+                      >
+                        <Avatar name={row.name} size="sm" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-semibold text-slate-800">
+                            {row.company}
+                          </span>
+                          <span className="block text-[11px] text-slate-500">{row.name}</span>
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 text-right text-xs font-medium tabular-nums text-slate-700">
+                      {row.averageSatisfaction.toFixed(1)} / 5
+                    </td>
+                    <td className="px-5 py-3 text-right text-xs tabular-nums text-slate-600">
+                      {currency.format(row.revenue)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="px-5 pb-5 text-sm text-slate-500">{emptyMessage}</p>
+        )}
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-7">
@@ -194,10 +317,10 @@ export default async function DashboardPage() {
             }).format(new Date())}
           </p>
           <h1 className="text-[26px] font-semibold tracking-tight text-slate-900">
-            Good morning, Alex <span aria-hidden="true">☀️</span>
+            Dashboard
           </h1>
           <p className="mt-1.5 text-sm text-slate-500">
-            Here&apos;s what&apos;s happening with your clients today.
+            Client health and performance, calculated from your workspace data.
           </p>
         </div>
         <Link href="/clients" className={cn(buttonVariants(), "w-fit")}>
@@ -206,201 +329,167 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key metrics">
-        {metricCards.map(({ label, value, change, note, icon: Icon, positive }) => (
+      {totalClients === 0 && (
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Your dashboard is ready</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Add a client to start seeing live onboarding and performance insights.
+              </p>
+            </div>
+            <Link href="/clients" className={cn(buttonVariants(), "w-fit shrink-0")}>
+              Add your first client
+              <ArrowRight size={16} />
+            </Link>
+          </CardContent>
+        </Card>
+      )}
+
+      <section
+        aria-label="Key performance indicators"
+        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5"
+      >
+        {kpis.map(({ label, value, note, icon: Icon, tone }) => (
           <Card key={label}>
             <CardContent className="p-5">
-              <div className="flex items-start justify-between">
-                <div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
                   <p className="text-xs font-medium text-slate-500">{label}</p>
-                  <p className="mt-2 text-[26px] font-semibold tracking-tight text-slate-900">
+                  <p className="mt-2 truncate text-[25px] font-semibold tracking-tight text-slate-900">
                     {value}
                   </p>
                 </div>
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#edf5f0] text-[#397659]">
+                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone}`}>
                   <Icon size={17} strokeWidth={1.8} />
                 </span>
               </div>
-              <div className="mt-3 flex items-center gap-1.5 text-[11px]">
-                {positive ? (
-                  <ArrowUpRight size={13} className="text-emerald-700" />
-                ) : (
-                  <ArrowDownRight size={13} className="text-amber-700" />
-                )}
-                <span
-                  className={
-                    positive
-                      ? "font-semibold text-emerald-700"
-                      : "font-semibold text-amber-700"
-                  }
-                >
-                  {change}
-                </span>
-                <span className="text-slate-400">{note}</span>
-              </div>
+              <p className="mt-3 text-[11px] text-slate-400">{note}</p>
             </CardContent>
           </Card>
         ))}
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[1.65fr_1fr]">
+      <section className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
         <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0">
-            <div>
-              <CardTitle>Client growth</CardTitle>
-              <CardDescription className="mt-1">
-                New client spaces over the last 7 months
-              </CardDescription>
-            </div>
-            <Badge variant="outline">From your client list</Badge>
+          <CardHeader>
+            <CardTitle>Revenue by month</CardTitle>
+            <CardDescription>
+              Revenue recorded in performance metrics for the last six months.
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="mb-1 flex items-baseline gap-2">
-              <span className="text-2xl font-semibold tracking-tight text-slate-900">
-                {totalClients}
-              </span>
-              <span className="text-xs text-slate-500">total clients</span>
-            </div>
-            <DashboardChart data={chartData} />
+            <RevenueByMonthChart data={revenueChart} />
           </CardContent>
         </Card>
-
         <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0">
-            <div>
-              <CardTitle>Onboarding progress</CardTitle>
-              <CardDescription className="mt-1">
-                {onboardingClient
-                  ? `${onboardingClient.company} · ${onboardingClient.plan} plan`
-                  : "No clients currently onboarding"}
-              </CardDescription>
-            </div>
-            {onboardingClient && (
-              <Link href={`/clients/${onboardingClient.id}`} aria-label="Open onboarding client">
-                <ArrowRight size={17} className="text-slate-400 hover:text-slate-700" />
-              </Link>
-            )}
+          <CardHeader>
+            <CardTitle>Clients by status</CardTitle>
+            <CardDescription>Current client distribution by lifecycle status.</CardDescription>
           </CardHeader>
           <CardContent>
-            {onboardingClient ? (
-              <>
-                <div className="flex items-end justify-between">
-                  <div className="text-3xl font-semibold tracking-tight text-slate-900">
-                    {clientTaskProgress}%
-                  </div>
-                  <span className="mb-1 text-[11px] text-slate-500">
-                    {onboardingClientTasks.filter((task) => task.status === "completed").length} of{" "}
-                    {onboardingClientTasks.length} tasks complete
-                  </span>
-                </div>
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
-                  <div
-                    className="h-full rounded-full bg-[#579779]"
-                    style={{ width: `${clientTaskProgress}%` }}
-                  />
-                </div>
-                <div className="mt-5 space-y-3.5">
-                  {onboardingClientTasks.slice(0, 5).map((task) => {
-                    const done = task.status === "completed";
-                    return (
-                      <div className="flex items-center gap-2.5" key={task.id}>
-                        <span
-                          className={`flex h-[18px] w-[18px] items-center justify-center rounded-full ${
-                            done
-                              ? "bg-[#eaf4ed] text-[#397659]"
-                              : "border border-slate-200 bg-white text-transparent"
-                          }`}
-                        >
-                          <Check size={11} strokeWidth={2.5} />
-                        </span>
-                        <span
-                          className={`text-xs ${
-                            done ? "text-slate-500" : "text-slate-700"
-                          }`}
-                        >
-                          {task.title}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-                <Link
-                  href={`/clients/${onboardingClient.id}`}
-                  className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#246b52] hover:text-[#194d3b]"
-                >
-                  View onboarding
-                  <ArrowRight size={13} />
-                </Link>
-              </>
-            ) : (
-              <Link
-                href="/clients"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#246b52]"
-              >
-                Add your first client
-                <ArrowRight size={13} />
-              </Link>
-            )}
+            <ClientsByStatusChart data={statusChart} />
           </CardContent>
         </Card>
       </section>
 
-      <section className="grid gap-5 xl:grid-cols-[1.65fr_1fr]">
+      <Card>
+        <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div>
+            <p className="text-sm font-semibold text-slate-900">Average onboarding time</p>
+            <p className="mt-1 text-xs text-slate-500">
+              From client creation to completion of every onboarding task.
+            </p>
+          </div>
+          <div className="sm:text-right">
+            <p className="text-2xl font-semibold tracking-tight text-slate-900">
+              {averageOnboardingDays === null
+                ? "—"
+                : `${averageOnboardingDays.toFixed(1)} days`}
+            </p>
+            <p className="mt-1 text-[11px] text-slate-400">
+              {averageOnboardingDays === null
+                ? "No completed onboarding durations recorded yet."
+                : `Based on ${completedOnboardingDurations.length} completed client${completedOnboardingDurations.length === 1 ? "" : "s"}.`}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <section className="grid gap-5 xl:grid-cols-2">
+        <PerformanceTable
+          description="Highest average satisfaction score among clients with recorded metrics."
+          emptyMessage="Performance metrics have not been recorded yet."
+          rows={topClients}
+          title="Top performing clients"
+        />
+        <PerformanceTable
+          description="Lowest average satisfaction score among clients with recorded metrics."
+          emptyMessage="Performance metrics have not been recorded yet."
+          rows={bottomClients}
+          title="Bottom performing clients"
+        />
+      </section>
+
+      <section className="grid gap-5 xl:grid-cols-2">
         <Card className="overflow-hidden">
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <div>
-              <CardTitle>Recent clients</CardTitle>
+              <CardTitle>Recently added clients</CardTitle>
               <CardDescription className="mt-1">
-                A quick look at your latest accounts
+                Latest client accounts in this workspace.
               </CardDescription>
             </div>
             <Link
-              href="/clients"
               className="inline-flex items-center gap-1 text-xs font-semibold text-[#246b52] hover:underline"
+              href="/clients"
             >
               View all
               <ArrowRight size={13} />
             </Link>
           </CardHeader>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[540px] text-left">
+            <table className="w-full min-w-[440px] text-left">
               <thead>
                 <tr className="border-y border-slate-100 bg-[#fbfcfb] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
                   <th className="px-5 py-3">Client</th>
-                  <th className="px-4 py-3">Plan</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-5 py-3 text-right">Created</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {clientRows.slice(0, 4).map((client) => (
+                {recentClients.map((client) => (
                   <tr className="hover:bg-slate-50/70" key={client.id}>
-                    <td className="px-5 py-3.5">
+                    <td className="px-5 py-3">
                       <Link
-                        href={`/clients/${client.id}`}
                         className="flex items-center gap-2.5"
+                        href={`/clients/${client.id}`}
                       >
                         <Avatar name={client.name} size="sm" />
-                        <span className="text-xs font-semibold text-slate-800">
-                          {client.company}
+                        <span>
+                          <span className="block text-xs font-semibold text-slate-800">
+                            {client.company}
+                          </span>
+                          <span className="block text-[11px] text-slate-500">
+                            {client.name}
+                          </span>
                         </span>
                       </Link>
                     </td>
-                    <td className="px-4 py-3.5 text-xs text-slate-500">{client.plan}</td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3">
                       <Badge variant={statusVariant(client.status)}>
-                        {client.status.charAt(0).toUpperCase() + client.status.slice(1)}
+                        {formatStatus(client.status)}
                       </Badge>
                     </td>
-                    <td className="px-5 py-3.5 text-right text-xs text-slate-500">
-                      {dateFormatter.format(client.createdAt)}
+                    <td className="px-5 py-3 text-right text-xs text-slate-500">
+                      {shortDate.format(client.createdAt)}
                     </td>
                   </tr>
                 ))}
-                {clientRows.length === 0 && (
+                {recentClients.length === 0 && (
                   <tr>
-                    <td className="px-5 py-8 text-center text-xs text-slate-500" colSpan={4}>
-                      No clients yet. Add one to get started.
+                    <td className="px-5 py-10 text-center text-sm text-slate-500" colSpan={3}>
+                      No clients to show yet. Add a client to get started.
                     </td>
                   </tr>
                 )}
@@ -408,49 +497,41 @@ export default async function DashboardPage() {
             </table>
           </div>
         </Card>
-
         <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <div>
-              <CardTitle>Recent activity</CardTitle>
-              <CardDescription className="mt-1">
-                The latest updates from your team
-              </CardDescription>
-            </div>
-            <Badge variant="outline">Live</Badge>
+          <CardHeader>
+            <CardTitle>Onboarding tasks</CardTitle>
+            <CardDescription>
+              Completion progress across current onboarding clients.
+            </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-5">
-              {recentActivities.map((activity, index) => (
-                <div className="flex gap-3" key={activity.id}>
-                  <span className="relative flex w-9 shrink-0 justify-center">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#edf5f0] text-[#397659]">
-                      {index === 0 ? <Check size={15} /> : <Sparkles size={14} />}
-                    </span>
-                    {index < recentActivities.length - 1 && (
-                      <span className="absolute top-9 h-7 border-l border-dashed border-slate-200" />
-                    )}
-                  </span>
-                  <div className="min-w-0 flex-1 pt-0.5">
-                    <p className="text-xs font-medium text-slate-800">{activity.note}</p>
-                    <p className="mt-1 text-[11px] text-slate-500">{activity.company}</p>
-                  </div>
-                  <span className="shrink-0 pt-0.5 text-[10px] text-slate-400">
-                    {timeAgo(activity.createdAt)}
-                  </span>
-                </div>
-              ))}
-              {recentActivities.length === 0 && (
-                <p className="text-xs text-slate-500">No recent activity yet.</p>
-              )}
+            <div className="flex items-end justify-between">
+              <p className="text-3xl font-semibold tracking-tight text-slate-900">
+                {totalOnboardingTasks === 0
+                  ? "—"
+                  : `${Math.round((completedTasks / totalOnboardingTasks) * 100)}%`}
+              </p>
+              <p className="mb-1 text-xs text-slate-500">
+                {completedTasks} of {totalOnboardingTasks} completed
+              </p>
             </div>
-            <Link
-              href="/clients"
-              className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#246b52] hover:text-[#194d3b]"
-            >
-              See all clients
-              <ArrowRight size={13} />
-            </Link>
+            <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-[#579779]"
+                style={{
+                  width: `${
+                    totalOnboardingTasks === 0
+                      ? 0
+                      : (completedTasks / totalOnboardingTasks) * 100
+                  }%`,
+                }}
+              />
+            </div>
+            <p className="mt-3 text-[11px] text-slate-400">
+              {totalOnboardingTasks === 0
+                ? "No onboarding tasks recorded."
+                : "Only onboarding tasks are included; offboarding tasks are excluded."}
+            </p>
           </CardContent>
         </Card>
       </section>

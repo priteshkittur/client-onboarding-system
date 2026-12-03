@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/app-feedback";
 import { Avatar } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
@@ -71,16 +72,6 @@ function Sidebar({
               >
                 <Icon size={17} strokeWidth={1.8} />
                 {label}
-                {label === "Clients" && (
-                  <span
-                    className={cn(
-                      "ml-auto rounded-full px-2 py-0.5 text-[11px]",
-                      active ? "bg-white text-[#246b52]" : "bg-slate-100 text-slate-500",
-                    )}
-                  >
-                    24
-                  </span>
-                )}
               </Link>
             );
           })}
@@ -99,7 +90,7 @@ function Sidebar({
             <div className="h-full w-[68%] rounded-full bg-[#4d9673]" />
           </div>
           <p className="mt-2 text-[11px] leading-5 text-slate-500">
-            24 of 35 client spaces used
+            Keep your client work moving forward
           </p>
           <Link
             href="/team"
@@ -162,7 +153,10 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
       )}
 
       <div className="lg:pl-[248px]">
-        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur sm:px-7 lg:px-9">
+        <div className="border-b border-emerald-900/10 bg-[#edf5f0] px-4 py-2 text-center text-xs font-medium text-[#246b52]">
+          Prototype built for Hypelab Media
+        </div>
+        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-slate-200/80 bg-white/95 px-3 backdrop-blur sm:px-7 lg:px-9">
           <div className="flex items-center gap-3">
             <button
               aria-label="Open navigation"
@@ -189,7 +183,7 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
             <Link
               href="/team"
               aria-label="Messages"
-              className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100"
+              className="relative hidden rounded-lg p-2 text-slate-500 hover:bg-slate-100 sm:block"
             >
               <MessageSquareText size={17} strokeWidth={1.8} />
             </Link>
@@ -201,12 +195,13 @@ export function WorkspaceShell({ children }: { children: React.ReactNode }) {
               <Bell size={17} strokeWidth={1.8} />
               <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[#e28a5c]" />
             </Link>
-            <span className="ml-1 border-l border-slate-200 pl-3 sm:pl-4">
+            <ThemeToggle />
+            <span className="ml-1 hidden border-l border-slate-200 pl-3 sm:block sm:pl-4">
               <Avatar name="Alex Morgan" size="sm" />
             </span>
           </div>
         </header>
-        <main className="mx-auto max-w-[1440px] px-4 py-7 sm:px-7 sm:py-8 lg:px-9">
+        <main className="mx-auto max-w-[1440px] px-3 py-5 min-[400px]:px-4 sm:px-7 sm:py-8 lg:px-9">
           {children}
         </main>
       </div>

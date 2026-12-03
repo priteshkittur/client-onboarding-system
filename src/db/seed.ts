@@ -106,17 +106,19 @@ async function seed() {
       taskTitles.map((title, taskIndex) => {
         const dueDate = new Date();
         dueDate.setUTCDate(dueDate.getUTCDate() + 7 * (taskIndex + 1));
+        const status =
+          client.status === "active" || taskIndex === 0
+            ? "completed"
+            : taskIndex === 1 && clientIndex % 2 === 0
+              ? "in_progress"
+              : "pending";
 
         return {
           clientId: client.id,
           title,
-          status:
-            client.status === "active" || taskIndex === 0
-              ? "completed"
-              : taskIndex === 1 && clientIndex % 2 === 0
-                ? "in_progress"
-                : "pending",
+          status,
           dueDate: dueDate.toISOString().slice(0, 10),
+          completedAt: status === "completed" ? new Date() : null,
         };
       }),
     ),

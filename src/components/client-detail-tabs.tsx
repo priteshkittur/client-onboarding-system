@@ -26,6 +26,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useAppFeedback } from "@/components/app-feedback";
 import { cn } from "@/lib/utils";
 import { trpc } from "@/utils/trpc";
 
@@ -103,6 +104,7 @@ function Checklist({
   heading: string;
 }) {
   const router = useRouter();
+  const { toast } = useAppFeedback();
   const toggleTask = trpc.tasks.toggle.useMutation();
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
 
@@ -112,8 +114,9 @@ function Checklist({
     try {
       await toggleTask.mutateAsync({ taskId: id });
       router.refresh();
+      toast.success("Checklist task updated.");
     } catch {
-      // The mutation error is rendered above the checklist.
+      toast.error("Could not update that task. Please try again.");
     } finally {
       setPendingTaskId(null);
     }
@@ -224,6 +227,7 @@ export function ClientDetailTabs({
   assignedMember: { name: string; email: string; role: string } | null;
 }) {
   const router = useRouter();
+  const { toast } = useAppFeedback();
   const [activeTab, setActiveTab] = useState<ClientTab>("overview");
   const startOffboarding = trpc.tasks.startOffboarding.useMutation();
   const [offboardingError, setOffboardingError] = useState<string | null>(null);
@@ -256,8 +260,10 @@ export function ClientDetailTabs({
       await startOffboarding.mutateAsync({ clientId: client.id });
       setActiveTab("onboarding");
       router.refresh();
+      toast.success("Offboarding checklist started.");
     } catch {
       setOffboardingError("Could not start offboarding. Please try again.");
+      toast.error("Could not start offboarding. Please try again.");
     }
   }
 

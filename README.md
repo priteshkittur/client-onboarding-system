@@ -42,7 +42,7 @@ All procedure inputs are validated with Zod. The onboarding completion rate is c
 
 - `/dashboard` - onboarding overview, growth chart, activity, and recent clients
 - `/clients` - searchable and filterable client list
-- `/clients/[id]` - client profile and onboarding checklist
+- `/clients/[id]` - client overview, onboarding and offboarding checklists, activity timeline, and performance charts
 - `/team` - workspace membership overview
 
 ## Project structure

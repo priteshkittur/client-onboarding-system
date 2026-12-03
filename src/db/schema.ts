@@ -50,6 +50,7 @@ export const onboardingTasks = pgTable("onboarding_tasks", {
   clientId: uuid("client_id")
     .notNull()
     .references(() => clients.id, { onDelete: "cascade" }),
+  taskType: text("task_type").notNull().default("onboarding"),
   title: text("title").notNull(),
   status: text("status").notNull().default("pending"),
   dueDate: date("due_date"),

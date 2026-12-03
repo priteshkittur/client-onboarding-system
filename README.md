@@ -27,6 +27,15 @@ The dashboard, client list, client details, and team screens include sample work
 
 Alternatively, create versioned migrations with `npm run db:generate` and apply them with `npm run db:migrate`. Use `npm run db:studio` to inspect the configured database.
 
+## tRPC API
+
+- `clients.list` - optionally filter by `search` and `status`
+- `clients.getById`, `clients.create`, and `clients.updateStatus`
+- `tasks.toggle` and `tasks.add`
+- `analytics.summary`, `analytics.revenueByMonth`, `analytics.clientsByStatus`, and `analytics.onboardingCompletionRate`
+
+All procedure inputs are validated with Zod. The onboarding completion rate is calculated from completed tasks belonging to clients currently in onboarding.
+
 ## Routes
 
 - `/dashboard` - onboarding overview, growth chart, activity, and recent clients

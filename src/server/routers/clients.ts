@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { clients } from "@/db/schema";
+import { clients, onboardingTasks } from "@/db/schema";
 import { publicProcedure, router } from "@/server/trpc";
 
 const clientStatusSchema = z.enum([
@@ -11,6 +12,15 @@ const clientStatusSchema = z.enum([
   "active",
   "offboarded",
 ]);
+
+const defaultOnboardingTasks = [
+  "Schedule kickoff meeting",
+  "Complete client intake questionnaire",
+  "Share brand assets and access",
+  "Confirm goals and success metrics",
+  "Set up the client workspace",
+  "Schedule the first progress review",
+];
 
 export const clientsRouter = router({
   list: publicProcedure
@@ -73,23 +83,35 @@ export const clientsRouter = router({
         name: z.string().trim().min(1).max(200),
         company: z.string().trim().min(1).max(200),
         email: z.string().trim().email().max(320),
-        status: clientStatusSchema.default("lead"),
         plan: z.string().trim().min(1).max(100),
         monthlyValue: z.number().finite().min(0).max(9_999_999_999.99),
         assignedTo: z.string().uuid().nullable().optional(),
       }),
     )
     .mutation(async ({ input }) => {
-      const [client] = await getDb()
-        .insert(clients)
-        .values({
-          ...input,
-          monthlyValue: input.monthlyValue.toFixed(2),
-          assignedTo: input.assignedTo ?? null,
-        })
-        .returning();
+      const db = getDb();
+      const clientId = randomUUID();
+      const [createdClients] = await db.batch([
+        db
+          .insert(clients)
+          .values({
+            id: clientId,
+            ...input,
+            status: "onboarding",
+            monthlyValue: input.monthlyValue.toFixed(2),
+            assignedTo: input.assignedTo ?? null,
+          })
+          .returning(),
+        db.insert(onboardingTasks).values(
+          defaultOnboardingTasks.map((title) => ({
+            clientId,
+            title,
+            status: "pending",
+          })),
+        ),
+      ]);
 
-      return client;
+      return createdClients[0];
     }),
 
   updateStatus: publicProcedure

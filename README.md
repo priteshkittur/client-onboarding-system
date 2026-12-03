@@ -21,6 +21,8 @@ npm run dev
 
 **Warning:** `npm run db:seed` deletes all existing rows from the application tables (`performance_metrics`, `activities`, `onboarding_tasks`, `clients`, and `team_members`) before inserting 25 sample clients, six team members, onboarding tasks, activities, and six months of performance metrics per client. Do not run it against a database containing data you need to keep.
 
+Use `npm run db:seed:samples` to add six sample dashboard clients without deleting existing data. The dashboard reads its client counts, status totals, onboarding progress, client growth, and recent activity from the database, so its metrics stay aligned with the Clients page.
+
 Open [http://localhost:3000](http://localhost:3000). The root route redirects to `/dashboard`.
 
 The dashboard, client list, client details, and team screens include sample workspace data so the UI can be explored immediately. The tRPC `clients.list` procedure reads persisted client records from Neon once `DATABASE_URL` is configured.

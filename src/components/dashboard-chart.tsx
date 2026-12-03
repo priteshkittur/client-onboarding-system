@@ -10,17 +10,12 @@ import {
   YAxis,
 } from "recharts";
 
-const data = [
-  { month: "May", clients: 12 },
-  { month: "Jun", clients: 16 },
-  { month: "Jul", clients: 14 },
-  { month: "Aug", clients: 22 },
-  { month: "Sep", clients: 26 },
-  { month: "Oct", clients: 31 },
-  { month: "Nov", clients: 38 },
-];
+export type DashboardChartPoint = {
+  month: string;
+  clients: number;
+};
 
-export function DashboardChart() {
+export function DashboardChart({ data }: { data: DashboardChartPoint[] }) {
   return (
     <div className="h-[235px] w-full">
       <ResponsiveContainer width="100%" height="100%">

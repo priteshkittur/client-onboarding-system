@@ -1,36 +1,43 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Clientflow
 
-## Getting Started
+A client onboarding workspace built with the Next.js 14 App Router, TypeScript, Tailwind CSS, shadcn/ui-style components, tRPC, Drizzle ORM, Neon Postgres, and Recharts.
 
-First, run the development server:
+## Getting started
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Use Node.js 18.17 or newer.
+
+```powershell
+npm install
+Copy-Item .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Set `DATABASE_URL` in `.env.local` to your Neon Postgres connection string. Push the schema to Neon, then seed it with sample workspace data:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```powershell
+npm run db:push
+npm run db:seed
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Warning:** `npm run db:seed` deletes all existing rows from the application tables (`performance_metrics`, `activities`, `onboarding_tasks`, `clients`, and `team_members`) before inserting 25 sample clients, six team members, onboarding tasks, activities, and six months of performance metrics per client. Do not run it against a database containing data you need to keep.
 
-## Learn More
+Open [http://localhost:3000](http://localhost:3000). The root route redirects to `/dashboard`.
 
-To learn more about Next.js, take a look at the following resources:
+The dashboard, client list, client details, and team screens include sample workspace data so the UI can be explored immediately. The tRPC `clients.list` procedure reads persisted client records from Neon once `DATABASE_URL` is configured.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Alternatively, create versioned migrations with `npm run db:generate` and apply them with `npm run db:migrate`. Use `npm run db:studio` to inspect the configured database.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Routes
 
-## Deploy on Vercel
+- `/dashboard` - onboarding overview, growth chart, activity, and recent clients
+- `/clients` - searchable and filterable client list
+- `/clients/[id]` - client profile and onboarding checklist
+- `/team` - workspace membership overview
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Project structure
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/app/(workspace)/` - sidebar layout and workspace pages
+- `src/components/ui/` - reusable shadcn/ui-style primitives
+- `src/server/` - tRPC router and App Router handler
+- `src/db/` - Drizzle schema and Neon database connection
+- `drizzle.config.ts` - migration generation configuration
